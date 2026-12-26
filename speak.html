@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>話す</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+<style>
+.s-limit { margin: 0 0 12px; padding: 8px 12px; border-left: 4px solid var(--ink); background: var(--paper); font-size: 14px; }
+.s-line { margin: 4px 0 2px; font-size: 32px; line-height: 1.4; text-align: center; }
+.s-line .bad { border-bottom: 4px double var(--ng); color: var(--ng); }
+.s-py, .s-ja { margin: 0; text-align: center; }
+.s-py { color: var(--sub); font-size: 17px; }
+.s-ja { font-size: 15px; }
+.s-mic { min-height: 64px; margin-top: 12px; font-size: 18px; }
+.s-mic.rec { border-color: var(--ng); background: var(--ng); }
+.s-verdict { margin: 14px 0 0; padding: 10px 12px; border: 2px solid var(--line); border-radius: 8px; background: var(--paper); }
+.s-verdict b { display: block; font-size: 20px; }
+.s-verdict.bad { border-color: var(--ng); }
+.s-compare { margin: 8px 0 0; font-size: 14px; color: var(--sub); overflow-wrap: anywhere; }
+.s-compare span { font-family: Consolas, "Yu Gothic UI", sans-serif; color: var(--ink); }
+.s-note { margin: 6px 0 0; font-size: 14px; }
+.s-type { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<script src="kit.js"></script>
+<script>
+(async () => {
+  const { el, lz } = Kit;
+  const data = await Kit.load();
+  const main = Kit.page('話す');
+  const items = [...Kit.pick(data.times, 3), ...Kit.pick(data.sentences, 3)];
+  const s = Kit.session(items.length);
+
+  // ---------- 字を音節に直す表。声調は最初から持っていない ----------
+  const syllablesOf = new Map();
+  const table = await (await fetch('data/py_table.json')).json();
+  for (const [syl, chars] of Object.entries(table)) {
+    for (const ch of chars) {
+      if (!syllablesOf.has(ch)) syllablesOf.set(ch, new Set());
+      syllablesOf.get(ch).add(syl);
+    }
+  }
+  const TWO = String.fromCharCode(0xE002);   // 数字の 2 で返ってきた印。二か两かは分からないので、どちらでも合うことにする
+  const soundOf = ch => (ch === TWO ? new Set(['er', 'liang']) : syllablesOf.get(ch) || new Set([ch]));
+  const sameSound = (a, b) => { for (const x of a) if (b.has(x)) return true; return false; };
+
+  // ---------- 認識の結果をそろえる ----------
+  // 認識は 8:30 や 2点 のように数字で返すことがあるので、読み方に直して比べる
+  const DIGIT = '零一' + TWO + '三四五六七八九';
+  function numZh(text) {
+    const n = +text;
+    if (text.length === 2 && text[0] === '0') return `零${DIGIT[n]}`;
+    if (n < 10) return DIGIT[n];
+    if (n < 20) return `十${n % 10 ? DIGIT[n % 10] : ''}`;
+    if (n < 100) return `${DIGIT[Math.floor(n / 10)]}十${n % 10 ? DIGIT[n % 10] : ''}`;
+    return text;
+  }
+  function readingsOfClock(h, m) {
+    const H = numZh(String(h)), next = numZh(String((h % 12) + 1)), left = 60 - m;
+    const list = [`${H}点${m === 0 ? '' : `${numZh(String(m).padStart(2, '0').replace(/^0/, '0'))}分`}`];
+    if (m === 30) list.push(`${H}点半`);
+    if (m === 15) list.push(`${H}点一刻`);
+    if (m === 45) list.push(`${H}点三刻`, `差一刻${next}点`);
+    if (left <= 15 && m !== 0) list.push(`差${numZh(String(left))}分${next}点`);
+    return list;
+  }
+  function candidates(heard) {
+    const t = String(heard).normalize('NFKC');
+    const at = t.match(/(\d{1,2}):(\d{2})/);
+    const forms = at ? readingsOfClock(+at[1], +at[2]).map(r => t.replace(at[0], r)) : [t];
+    return forms.map(f => f.replace(/\d+/g, numZh));
+  }
+  // 打って試したときは、ピンインでもよい
+  function soundsOfText(text) {
+    if (!/\p{Script=Han}/u.test(text) && /[a-z]/i.test(text)) {
+      return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ü|u:/g, 'v').split(/[^a-zv]+/).filter(Boolean).map(x => new Set([x]));
+    }
+    return [...Kit.plainZh(text)].filter(c => /\p{Script=Han}/u.test(c) || c === TWO).map(soundOf);
+  }
+
+  // ---------- 台本と比べる ----------
+  // 字の並びを揃えて（編集距離）、1字ずつ音節が合っているかを見る。声調は見ない
+  function align(expected, got) {
+    const n = expected.length, m = got.length;
+    const T = Array.from({ length: n + 1 }, (_, i) => [i, ...new Array(m).fill(0)]);
+    for (let j = 0; j <= m; j++) T[0][j] = j;
+    for (let i = 1; i <= n; i++) {
+      for (let j = 1; j <= m; j++) {
+        T[i][j] = Math.min(T[i - 1][j - 1] + (sameSound(expected[i - 1], got[j - 1]) ? 0 : 1), T[i - 1][j] + 1, T[i][j - 1] + 1);
+      }
+    }
+    const marks = new Array(n).fill(false);
+    let i = n, j = m, extra = 0;
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && T[i][j] === T[i - 1][j - 1] + (sameSound(expected[i - 1], got[j - 1]) ? 0 : 1)) { marks[i - 1] = sameSound(expected[i - 1], got[j - 1]); i--; j--; }
+      else if (i > 0 && T[i][j] === T[i - 1][j] + 1) { i--; }
+      else { extra++; j--; }
+    }
+    return { marks, extra };
+  }
+  // 時刻に関わる字は、1字でも違えば × にする（8時と9時を「ほとんど合っている」にしない）
+  const KEY = /[零一二两三四五六七八九十点半刻差分几]/;
+  function judge(line, heardList) {
+    const chars = [...Kit.plainZh(line.zh)];
+    const expected = chars.map(soundOf);
+    let best = null;
+    for (const heard of heardList) {
+      for (const form of candidates(heard)) {
+        const { marks, extra } = align(expected, soundsOfText(form));
+        const right = marks.filter(Boolean).length;
+        const rate = right / Math.max(chars.length, right + extra);
+        const keyMiss = chars.some((c, k) => KEY.test(c) && !marks[k]);
+        const verdict = keyMiss ? 'bad' : rate === 1 ? 'great' : rate >= 0.8 ? 'good' : 'bad';
+        const r = { chars, marks, rate, verdict, score: (keyMiss ? 0 : 10) + rate };
+        if (!best || r.score > best.score) best = r;
+      }
+    }
+    return best;
+  }
+
+  const VERDICT = {
+    great: { mark: '◎', text: '音節はすべて合っています' },
+    good: { mark: '○', text: '音節はほぼ合っています' },
+    bad: { mark: '×', text: 'もう一度。線のある字の音節が違うようです' },
+  };
+
+  // ---------- 音声認識。端末とブラウザの機能を使う ----------
+  const Recognition = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ERRORS = {
+    'not-allowed': 'マイクが許可されていません。アドレス欄の横の設定から、マイクを許可してください。',
+    'service-not-allowed': '音声認識が許可されていません。端末の音声入力の設定を確かめてください。',
+    'no-speech': '声が聞こえませんでした。マイクに近づいて、もう一度どうぞ。',
+    'audio-capture': 'マイクが見つかりません。つながっているか確かめてください。',
+    network: '音声認識のサーバーにつながりません。学校のネットワークでは止められていることがあります。',
+    'language-not-supported': 'この端末では中国語の音声認識を使えません。',
+  };
+  function listenOnce(onHeard, onFail, onStop) {
+    const Sr = Recognition();
+    const r = new Sr();
+    r.lang = 'zh-CN';
+    r.interimResults = false;
+    r.maxAlternatives = 5;
+    r.continuous = false;
+    let got = false;
+    r.onresult = ev => {
+      got = true;
+      onHeard([...ev.results[0]].map(a => a.transcript));   // 文字と確からしさの数値しか返ってこない
+    };
+    r.onerror = ev => { got = true; onFail(ERRORS[ev.error] || `音声認識を使えませんでした（${ev.error}）。`); };
+    r.onend = () => { if (!got) onFail(ERRORS['no-speech']); onStop(); };
+    r.start();
+    return r;
+  }
+
+  // ---------- 画面 ----------
+  function show(i) {
+    const line = items[i];
+    let best = null;
+    const lineBox = el('p', { class: 's-line' }, [lz(line.zh)]);
+    const result = el('div', { 'aria-live': 'polite' });
+    const nextBtn = el('button', { class: 'k-btn', type: 'button', text: i + 1 < items.length ? '次へ' : '結果を見る', onclick() {
+      nextBtn.disabled = true;
+      Kit.sound.stop();
+      s.answer(!!best && best.verdict !== 'bad');
+      if (s.done) Kit.finish({ key: 'speak', correct: s.correct, total: s.total, note: '音節が合った文の数です。声調は入っていません。' });
+      else show(i + 1);
+    } });
+
+    function paint(r) {
+      if (!best || r.score >= best.score) best = r;
+      lineBox.replaceChildren(el('span', { class: 'zh', lang: 'zh-CN' }, r.chars.map((c, k) => el('span', { class: r.marks[k] ? '' : 'bad', text: c }))));
+      result.replaceChildren(el('div', { class: `s-verdict ${r.verdict}` }, [
+        el('b', { text: `${VERDICT[r.verdict].mark}　${VERDICT[r.verdict].text}` }),
+        el('p', { class: 's-compare' }, ['比べたのは声調なしの音節だけです：', el('span', { text: line.py.normalize('NFD').replace(/\p{M}/gu, '') })]),
+        el('p', { class: 's-note', text: '声調が正しいかどうかは、この判定では分かりません。お手本を聞いて比べてください。' }),
+        el('a', { class: 'k-link', href: `pitch.html?id=${line.id}`, text: 'お手本の音の高さを見る' }),
+      ]));
+    }
+    const say = msg => result.replaceChildren(el('p', { class: 'k-note', text: msg }));
+
+    const hasSr = !!Recognition();
+    const mic = el('button', { class: 'k-btn primary s-mic', type: 'button', text: '押して話す', disabled: !hasSr, onclick() {
+      Kit.sound.stop();   // お手本の音を止めてから聞く。音を流したままでは、認識できない端末がある
+      mic.disabled = true;
+      mic.classList.add('rec');
+      mic.textContent = '聞いています。話してください';
+      try {
+        listenOnce(list => paint(judge(line, list)), say, () => {
+          mic.disabled = false;
+          mic.classList.remove('rec');
+          mic.textContent = '押して話す';
+        });
+      } catch (e) {
+        say('音声認識を始められませんでした。もう一度押してください。');
+        mic.disabled = false;
+        mic.classList.remove('rec');
+        mic.textContent = '押して話す';
+      }
+    } });
+    const input = el('input', { class: 'k-input', type: 'text', lang: 'zh-CN', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: '中国語かピンインで打つ', 'aria-label': '打って試す' });
+
+    main.replaceChildren(...[
+      el('p', { class: 's-limit', text: 'この練習で分かるのは、音節が台本と合っているかまでです。声調（音の高さ）は判定しません。' }),
+      lineBox,
+      el('p', { class: 's-py', text: line.py }),
+      el('p', { class: 's-ja', text: line.ja }),
+      el('div', { class: 'k-row' }, [
+        el('button', { class: 'k-btn', type: 'button', text: 'お手本を聞く', onclick: () => Kit.sound.play(line) }),
+      ]),
+      mic,
+      hasSr ? el('p', { class: 'k-note', text: '押すと、声がブラウザの提供元のサーバーへ送られて文字になることがあります。聞き取った文字は画面に出しません。' }) : null,
+      hasSr ? null : el('p', { class: 'k-note', text: 'このブラウザには音声認識がありません。声に出して、お手本と聞き比べてください。下の欄に打って、判定を試すこともできます。' }),
+      result,
+      el('div', { class: 'k-row' }, [nextBtn]),
+      el('form', { class: 's-type', onsubmit(ev) {
+        ev.preventDefault();
+        if (input.value.trim()) paint(judge(line, [input.value]));
+      } }, [
+        el('p', { class: 'k-note', text: 'マイクを使えないときは、打って判定を試せます。同じ音なら、別の字や声調の違うピンインでも ◎ になります。' }),
+        input,
+        el('button', { class: 'k-btn', type: 'submit', text: '打って試す' }),
+      ]),
+    ].filter(Boolean));
+    window.scrollTo(0, 0);
+  }
+  show(0);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>クイズ</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<script src="kit.js"></script>
+<script>
+(async () => {
+  const { el, lz } = Kit;
+  const data = await Kit.load();
+  const main = Kit.page('クイズ');
+  const items = Kit.pick(data.times, 8);
+  const s = Kit.session(items.length);
+
+  // 選択肢を作る。よくある誤り（trap）を先に入れ、足りない分をほかの時刻から足す
+  function options(item) {
+    const others = Kit.shuffle(data.times.filter(t => t.id !== item.id)).map(t => ({ zh: t.zh, py: t.py }));
+    const traps = (item.trap || []).map(zh => ({ zh }));
+    const list = [{ zh: item.zh, py: item.py, right: true }];
+    for (const o of [...traps, ...others]) {
+      if (list.length < 4 && !list.some(x => x.zh === o.zh)) list.push(o);
+    }
+    return Kit.shuffle(list);
+  }
+
+  function show(i) {
+    const item = items[i];
+    const prompt = el('div', { class: 'k-prompt' }, [
+      el('span', { class: 'time', text: item.time }),
+      el('span', { class: 'ask', text: 'この時刻の言い方はどれですか。' }),
+    ]);
+    let locked = false;
+    const box = el('div', { class: 'k-choices' }, options(item).map(o => el('button', {
+      class: 'k-choice', type: 'button',
+      onclick(ev) {
+        if (locked) return;
+        locked = true;
+        const btn = ev.currentTarget;
+        btn.classList.add(o.right ? 'ok' : 'ng');
+        s.answer(!!o.right);
+        Kit.feedback(!!o.right, {
+          item, note: item.note,
+          next: () => (s.done ? Kit.finish({ key: 'quiz', correct: s.correct, total: s.total }) : show(i + 1)),
+          nextLabel: s.done ? '結果を見る' : '次へ',
+        });
+      },
+    }, [lz(o.zh)])));
+    main.replaceChildren(prompt, box);
+    window.scrollTo(0, 0);
+  }
+  show(0);
+})();
+</script>
+</body>
+</html>

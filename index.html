@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>時刻の言い方</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#1d5f7a">
+<script src="pwa.js" defer></script>
+</head>
+<body>
+<script src="kit.js"></script>
+<script>
+(() => {
+  const { el, MENU } = Kit;
+  const main = el('main', { class: 'k-main' });
+  document.body.append(main);
+
+  // 1つの部分の記録を「2回　最高 7/8」の形にする
+  function stateText(parts, all) {
+    return parts.map(([key, name]) => {
+      const rec = all[key];
+      const head = name ? `${name} ` : '';
+      return rec ? `${head}${rec.tries}回　最高 ${rec.best}/${rec.total}` : `${head}まだ`;
+    });
+  }
+
+  function render() {
+    const all = Kit.readAll();
+    const doneCount = MENU.filter(m => m.parts.some(([key]) => all[key])).length;
+    const list = el('ol', { class: 'k-menu' }, MENU.map(m => {
+      const done = m.parts.some(([key]) => all[key]);
+      return el('li', {}, [el('a', { class: `k-item${done ? ' done' : ''}`, href: m.href }, [
+        el('b', { text: m.label }),
+        el('span', { class: 'state' }, stateText(m.parts, all).flatMap((t, i) => i ? [el('br'), t] : [t])),
+        el('span', { class: 'desc', text: m.desc }),
+      ])]);
+    }));
+    // ミニゲームは記録を残さない（第3章の仕様）ので、進み具合の数には入れない
+    const game = el('ol', { class: 'k-menu k-extra' }, [el('li', {}, [el('a', { class: 'k-item', href: 'game.html' }, [
+      el('b', { text: 'ミニゲーム' }),
+      el('span', { class: 'state', text: '記録なし' }),
+      el('span', { class: 'desc', text: '音声を聞いて、時計の針を合わせる' }),
+    ])])]);
+    const sumbar = el('div', { class: 'k-sumbar' }, [el('i', { style: `width:${doneCount / MENU.length * 100}%` })]);
+    main.replaceChildren(
+      el('header', {}, [el('h1', { text: '時刻の言い方' })]),
+      el('p', { class: 'k-lead', text: '上から順に進めます。1つ3〜5分です。' }),
+      el('p', { class: 'k-sum', text: `${MENU.length}つのうち ${doneCount}つ やりました` }),
+      sumbar, list, game,
+      el('div', { class: 'k-foot' }, [
+        el('p', { class: 'k-note', text: '記録はこの端末のブラウザにだけ残ります。先生には届きません。' }),
+        resetArea(),
+      ]),
+    );
+  }
+
+  // 記録を消す。押し間違えないよう、2段階にする（confirm は使わない）
+  function resetArea() {
+    const box = el('div');
+    const first = () => box.replaceChildren(el('button', { class: 'k-link', type: 'button', text: '記録を消す', onclick: second }));
+    const second = () => box.replaceChildren(
+      el('p', { class: 'k-note', text: 'この端末の記録をすべて消します。もとに戻せません。' }),
+      el('div', { class: 'k-row' }, [
+        el('button', { class: 'k-btn', type: 'button', text: 'やめる', onclick: first }),
+        el('button', { class: 'k-btn', type: 'button', text: '消す', onclick() { Kit.clearAll(); render(); } }),
+      ]),
+    );
+    first();
+    return box;
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

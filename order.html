@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>並べ替え</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<script src="kit.js"></script>
+<script>
+(async () => {
+  const { el, lz } = Kit;
+  const data = await Kit.load();
+  const main = Kit.page('並べ替え');
+  const items = Kit.pick(data.sentences, 6);
+  const s = Kit.session(items.length);
+  const bare = text => text.toLowerCase().replace(/[\s\p{P}]/gu, '');   // 句読点、空白、大文字小文字の違いは見ない
+
+  function show(i) {
+    const item = items[i];
+    // 最初から正しい順に並ばないように混ぜる
+    let tokens;
+    do { tokens = Kit.shuffle(item.tokens.map((text, id) => ({ text, id }))); }
+    while (bare(tokens.map(t => t.text).join('')) === bare(item.zh));
+
+    const placed = [];
+    const line = el('div', { class: 'k-line' });
+    const pool = el('div', { class: 'k-pool' });
+    const send = el('button', { class: 'k-btn primary', type: 'button', text: '答える', disabled: true, onclick: judge });
+
+    function redraw() {
+      line.replaceChildren(...placed.map(t => el('button', {
+        class: 'k-chip', type: 'button', lang: data.lang, text: t.text,
+        onclick() { placed.splice(placed.indexOf(t), 1); redraw(); },
+      })));
+      pool.replaceChildren(...tokens.map(t => el('button', {
+        class: `k-chip${placed.includes(t) ? ' used' : ''}`, type: 'button', lang: data.lang, text: t.text,
+        onclick() { if (!placed.includes(t)) { placed.push(t); redraw(); } },
+      })));
+      send.disabled = placed.length !== tokens.length;
+    }
+
+    function judge() {
+      const made = placed.map(t => t.text).join('');
+      const accepted = [item.zh, ...(item.alts || [])].map(bare);
+      const ok = accepted.includes(bare(made));
+      s.answer(ok);
+      send.disabled = true;
+      Kit.feedback(ok, {
+        // 語札1つの正誤ではなく、文全体を見せる。別の正しい順番も一緒に出す
+        item: { ...item, alts: (item.alts || []).map(zh => ({ zh })) },
+        yours: ok ? null : made,
+        next: () => (s.done ? Kit.finish({ key: 'order', correct: s.correct, total: s.total }) : show(i + 1)),
+        nextLabel: s.done ? '結果を見る' : '次へ',
+      });
+    }
+
+    redraw();
+    main.replaceChildren(
+      el('p', { class: 'k-lead', text: '日本語に合うように、語を押して並べてください。並べた語を押すと戻せます。' }),
+      el('div', { class: 'k-prompt' }, [el('span', { class: 'ask', text: item.ja })]),
+      line, pool, el('div', { class: 'k-row' }, [send]),
+    );
+    window.scrollTo(0, 0);
+  }
+  show(0);
+})();
+</script>
+</body>
+</html>

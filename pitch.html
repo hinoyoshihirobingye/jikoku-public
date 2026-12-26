@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音の高さを見る</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+<style>
+.p-select { display: block; width: 100%; min-height: 48px; padding: 8px; border: 1px solid var(--sub); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 16px; }
+.p-text { margin: 10px 0 4px; text-align: center; }
+.p-text .zh { display: block; font-size: 28px; line-height: 1.4; }
+.p-text .py { display: block; font-size: 16px; }
+.p-box { width: 100%; margin: 8px 0; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.p-box canvas { display: block; }
+.p-legend { margin: 4px 0 0; font-size: 14px; color: var(--sub); }
+.p-file { display: block; margin: 10px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+<script src="kit.js"></script>
+<script src="pitch.js"></script>
+<script>
+(async () => {
+  const { el, lz } = Kit;
+  const data = await Kit.load();
+  const main = Kit.page('音の高さを見る');
+  const all = [...data.times, ...data.sentences];
+  const first = all.find(x => x.id === new URLSearchParams(location.search).get('id')) || all[5];
+  const status = el('p', { class: 'k-note', 'aria-live': 'polite' });
+  const canvas = el('canvas', { role: 'img', 'aria-label': '波形と音の高さの線' });
+  const box = el('div', { class: 'p-box' }, [canvas]);
+  const text = el('div', { class: 'p-text' });
+  const legend = el('p', { class: 'p-legend' });
+  let model = null, own = null, item = first;
+
+  const redraw = () => {
+    if (!model) return;
+    Pitch.draw(canvas, own ? [{ name: 'お手本', buffer: model }, { name: 'あなた', buffer: own, dashed: true }] : [{ name: 'お手本', buffer: model }]);
+    legend.textContent = own ? '太い線がお手本、点線があなたの声です。' : '太い線がお手本です。';
+  };
+
+  async function choose(next) {
+    item = next;
+    own = null;
+    text.replaceChildren(lz(item.zh), el('span', { class: 'py', text: item.py }));
+    status.textContent = '';
+    try {
+      const res = await fetch(`audio/${item.id}.wav`);
+      if (!res.ok) throw new Error(String(res.status));
+      model = await Pitch.decode(await res.arrayBuffer());
+    } catch (e) {
+      model = null;
+      status.textContent = 'この文の音声ファイルがまだありません。';
+    }
+    redraw();
+  }
+
+  async function addOwn(arrayBuffer) {
+    try {
+      own = await Pitch.decode(arrayBuffer);
+      status.textContent = '';
+      redraw();
+    } catch (e) {
+      status.textContent = 'この音声は読めませんでした。別の形式で試してください。';
+    }
+  }
+
+  // マイクで録る。録音は端末の中で解析するだけで、外へ送らない
+  const recordBtn = el('button', { class: 'k-btn', type: 'button', text: '録音して重ねる（4秒）', onclick: record });
+  async function record() {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      status.textContent = 'このブラウザでは録音できません。下の欄からファイルで試せます。';
+      return;
+    }
+    Kit.sound.stop();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      status.textContent = e.name === 'NotAllowedError' ? 'マイクが許可されていません。アドレス欄の横の設定から許可してください。' : 'マイクが見つかりません。下の欄からファイルで試せます。';
+      return;
+    }
+    const chunks = [];
+    const rec = new MediaRecorder(stream);
+    rec.ondataavailable = ev => chunks.push(ev.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      recordBtn.disabled = false;
+      recordBtn.textContent = '録音して重ねる（4秒）';
+      await addOwn(await new Blob(chunks, { type: rec.mimeType }).arrayBuffer());
+    };
+    recordBtn.disabled = true;
+    recordBtn.textContent = '録音しています';
+    rec.start();
+    setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, 4000);
+  }
+
+  main.replaceChildren(
+    el('p', { class: 'k-lead', text: '線の形を見る参考です。お手本と同じ線にする必要はありません。点数も出しません。' }),
+    el('select', { class: 'p-select', 'aria-label': '文を選ぶ', onchange: ev => choose(all.find(x => x.id === ev.target.value)) },
+      all.map(x => el('option', { value: x.id, ...(x.id === first.id ? { selected: 'selected' } : {}), text: `${x.time ? `${x.time}　` : ''}${x.zh}` }))),
+    text, box, legend, status,
+    el('div', { class: 'k-row' }, [
+      el('button', { class: 'k-btn', type: 'button', text: 'お手本を聞く', onclick: () => Kit.sound.play(item) }),
+      recordBtn,
+    ]),
+    el('label', { class: 'p-file' }, ['録音を重ねるファイル：', el('input', { type: 'file', accept: 'audio/*', onchange: async ev => { if (ev.target.files[0]) await addOwn(await ev.target.files[0].arrayBuffer()); } })]),
+    el('p', { class: 'k-note', text: '声の高さは人によって違うので、一人ひとりの真ん中の高さからの上がり下がりに直して描いています。録音は外へ送りません。' }),
+  );
+  addEventListener('resize', redraw);
+  await choose(first);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ミニゲーム</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+<style>
+.g-clock { display: block; width: min(78vw, 300px); height: auto; margin: 6px auto; touch-action: none; user-select: none; }
+.g-face { fill: #fff; stroke: var(--ink); stroke-width: 3; }
+.g-tick { stroke: var(--sub); stroke-width: 2; }
+.g-tick.big { stroke: var(--ink); stroke-width: 4; }
+.g-num { font-size: 22px; font-weight: 700; fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+.g-hour { stroke: var(--ink); stroke-width: 10; stroke-linecap: round; }
+.g-min { stroke: var(--main); stroke-width: 6; stroke-linecap: round; }
+.g-grip { fill: transparent; }
+.g-now { margin: 0; text-align: center; font-size: 22px; font-weight: 700; }
+.g-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.g-step { display: flex; align-items: center; gap: 4px; }
+.g-step span { flex: 1; text-align: center; font-size: 14px; color: var(--sub); }
+.g-step .k-btn { width: 44px; min-height: 44px; padding: 0; font-size: 20px; }
+/* スマートフォンの横向き。時計を左に、操作を右に並べて、スクロールせずに「決定」まで届くようにする */
+@media (orientation: landscape) and (max-height: 520px) {
+  .k-main { max-width: 820px; padding: 8px 14px; }
+  .g-layout { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: 16px; }
+  .g-clock { grid-column: 1; grid-row: 1 / span 2; width: auto; height: min(78vh, 300px); margin: 0; }
+  .g-top { grid-column: 2; grid-row: 1; }
+  .g-top .k-note { margin: 2px 0; }
+  .g-bottom { grid-column: 2; grid-row: 2; }
+  .g-now { font-size: 18px; }
+  .g-steps { margin: 4px 0; }
+  .g-bottom .k-row { margin-top: 2px; }
+}
+</style>
+</head>
+<body>
+<script src="kit.js"></script>
+<script>
+(async () => {
+  const { el, lz } = Kit;
+  const data = await Kit.load();
+  const main = Kit.page('ミニゲーム');
+  const ROUND = 8;
+  const STEP = 5;   // 指で合わせやすいよう、分は5分きざみ。5分きざみで合わせられる時刻だけを出す
+  const items = Kit.pick(data.times.filter(t => +t.time.split(':')[1] % STEP === 0), ROUND);
+  const s = Kit.session(items.length);
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = (tag, attrs = {}, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text != null) e.textContent = text;
+    return e;
+  };
+
+  // ---------- 時計 ----------
+  // 長い針で分、短い針で時を合わせる。指で動かすほか、ボタンでも合わせられる
+  function makeClock(onChange) {
+    const C = 150;
+    const box = svg('svg', { class: 'g-clock', viewBox: '0 0 300 300', role: 'img', 'aria-label': '時計' });
+    box.append(svg('circle', { class: 'g-face', cx: C, cy: C, r: 140 }));
+    for (let i = 0; i < 60; i++) {
+      const a = i * Math.PI / 30, big = i % 5 === 0, r = big ? 122 : 128;
+      box.append(svg('line', { class: `g-tick${big ? ' big' : ''}`, x1: C + r * Math.sin(a), y1: C - r * Math.cos(a), x2: C + 134 * Math.sin(a), y2: C - 134 * Math.cos(a) }));
+    }
+    for (let h = 1; h <= 12; h++) {
+      const a = h * Math.PI / 6;
+      box.append(svg('text', { class: 'g-num', x: C + 106 * Math.sin(a), y: C - 106 * Math.cos(a) }, h));
+    }
+    const hourHand = svg('line', { class: 'g-hour', x1: C, y1: C });
+    const minHand = svg('line', { class: 'g-min', x1: C, y1: C });
+    box.append(hourHand, minHand, svg('circle', { cx: C, cy: C, r: 8, fill: 'var(--ink)' }));
+
+    const state = { hour: 12, minute: 0 };
+    function draw() {
+      const hourAngle = ((state.hour % 12) + state.minute / 60) * Math.PI / 6;
+      const minAngle = state.minute * Math.PI / 30;
+      hourHand.setAttribute('x2', C + 58 * Math.sin(hourAngle)); hourHand.setAttribute('y2', C - 58 * Math.cos(hourAngle));
+      minHand.setAttribute('x2', C + 86 * Math.sin(minAngle)); minHand.setAttribute('y2', C - 86 * Math.cos(minAngle));
+      onChange(state);
+    }
+    const angleOf = ev => {
+      const r = box.getBoundingClientRect();
+      const x = (ev.clientX - r.left) / r.width * 300 - C, y = (ev.clientY - r.top) / r.height * 300 - C;
+      return { angle: (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI), dist: Math.hypot(x, y), x, y };
+    };
+    // 押した場所に近い針をつかむ
+    let held = null;
+    const setFrom = ({ angle }) => {
+      if (held === 'min') {
+        state.minute = Math.round(angle / (Math.PI / 30) / STEP) * STEP % 60;
+      } else if (held === 'hour') {
+        // 短い針は分の分だけ進んでいるので、その分を引いて時を決める
+        const h = Math.round((angle / (Math.PI / 6)) - state.minute / 60);
+        state.hour = ((h + 11) % 12) + 1;
+      }
+      draw();
+    };
+    box.addEventListener('pointerdown', ev => {
+      const p = angleOf(ev);
+      // 内側を押したら短い針、外側を押したら長い針。最初の画面にも同じことを書いてある
+      held = p.dist < 72 ? 'hour' : 'min';
+      box.setPointerCapture(ev.pointerId);
+      setFrom(p);
+    });
+    box.addEventListener('pointermove', ev => { if (held) setFrom(angleOf(ev)); });
+    const release = () => { held = null; };
+    box.addEventListener('pointerup', release);
+    box.addEventListener('pointercancel', release);
+    draw();
+    const bump = (kind, n) => {
+      if (kind === 'hour') state.hour = ((state.hour - 1 + n + 12) % 12) + 1;
+      else state.minute = (state.minute + n * STEP + 60) % 60;
+      draw();
+    };
+    return { box, state, bump };
+  }
+
+  const timeText = st => `${st.hour}:${String(st.minute).padStart(2, '0')}`;
+
+  function finishGame() {
+    // 3-5 の仕様のとおり、記録は残さない。結果を見せるだけにする
+    main.replaceChildren(el('div', { class: 'k-result' }, [
+      el('p', { class: 'k-big', text: `${s.correct} / ${s.total}` }),
+      el('p', { class: 'k-note', text: 'このゲームの結果は保存しません。' }),
+      el('button', { class: 'k-btn primary', type: 'button', text: 'もう一度', onclick: () => location.reload() }),
+      el('a', { class: 'k-btn', href: 'index.html', text: 'メニューへ' }),
+    ]));
+    window.scrollTo(0, 0);
+  }
+
+  function show(i) {
+    const item = items[i];
+    const status = el('p', { class: 'k-note', 'aria-live': 'polite' });
+    const hidden = el('div', { class: 'k-hidden-text', hidden: true }, [lz(item.zh), el('span', { class: 'py', text: item.py })]);
+    const now = el('p', { class: 'g-now' });
+    const clock = makeClock(st => { now.textContent = timeText(st); });
+    now.textContent = timeText(clock.state);
+    const stepper = (label, kind) => el('div', { class: 'g-step' }, [
+      el('button', { class: 'k-btn', type: 'button', text: '−', 'aria-label': `${label}をもどす`, onclick: () => clock.bump(kind, -1) }),
+      el('span', { text: label }),
+      el('button', { class: 'k-btn', type: 'button', text: '＋', 'aria-label': `${label}を進める`, onclick: () => clock.bump(kind, 1) }),
+    ]);
+    const listen = async () => {
+      const how = await Kit.sound.play(item);
+      status.textContent = { file: '', voice: '', blocked: '「もう一度聞く」を押してください。', none: 'この端末では音を出せませんでした。「文字で見る」で進めます。' }[how];
+    };
+    let locked = false;
+    main.replaceChildren(el('div', { class: 'g-layout' }, [
+      el('div', { class: 'g-top' }, [
+        el('button', { class: 'k-btn', type: 'button', text: 'もう一度聞く', onclick: listen }),
+        status, hidden,
+      ]),
+      clock.box,
+      el('div', { class: 'g-bottom' }, [
+      now,
+      el('div', { class: 'g-steps' }, [stepper('時', 'hour'), stepper('分', 'min')]),
+      el('button', { class: 'k-btn primary', type: 'button', text: '決定', onclick() {
+        if (locked) return;
+        locked = true;
+        Kit.sound.stop();
+        const ok = timeText(clock.state) === item.time;
+        s.answer(ok);
+        Kit.feedback(ok, {
+          item, note: [ok ? '' : `合わせた時刻は ${timeText(clock.state)} でした。正しくは ${item.time} です。`, item.note].filter(Boolean).join(' '),
+          next: () => (s.done ? finishGame() : show(i + 1)),
+          nextLabel: s.done ? '結果を見る' : '次へ',
+        });
+      } }),
+      el('div', { class: 'k-row' }, [
+        el('button', { class: 'k-link', type: 'button', text: '文字で見る（音を出せないとき）', onclick() { hidden.hidden = false; } }),
+      ]),
+      ]),
+    ]));
+    window.scrollTo(0, 0);
+    listen();
+  }
+
+  main.replaceChildren(el('div', { class: 'k-result' }, [
+    el('p', { text: '時刻の音声を聞いて、時計の針を合わせます。時計の内側を押すと短い針（時）が、外側を押すと長い針（分）が動きます。下のボタンでも合わせられます。合わせたら「決定」を押します。' }),
+    el('p', { text: `全部で${items.length}問です。結果は保存しません。` }),
+    el('button', { class: 'k-btn primary', type: 'button', text: '始める', onclick: () => show(0) }),
+  ]));
+})();
+</script>
+</body>
+</html>

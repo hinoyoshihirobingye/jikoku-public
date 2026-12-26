@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QRコードで配る</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* この画面だけで使う見た目 */
+.q-label { display: block; font-size: 15px; font-weight: 700; }
+.q-msg { min-height: 1.6em; margin: 0 0 8px; font-size: 14px; }
+.q-msg.warn, .q-msg.error { color: var(--ng); font-weight: 700; }
+.q-box { margin: 8px auto 6px; max-width: 320px; background: #fff; }
+.q-box canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.q-url { margin: 0 0 4px; font-size: 14px; text-align: center; overflow-wrap: anywhere; }
+.q-size { margin: 0 0 10px; color: var(--sub); font-size: 13px; text-align: center; }
+/* 教室で投影するときの大きな表示 */
+.q-big { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; background: #fff; color: #000; }
+.q-big canvas { display: block; flex: 1 1 auto; min-height: 0; max-width: 100%; object-fit: contain; image-rendering: pixelated; }
+.q-big p { margin: 0; font-size: clamp(16px, 2.6vw, 30px); text-align: center; overflow-wrap: anywhere; }
+.q-big button { flex: none; width: auto; min-width: 180px; }
+</style>
+</head>
+<body>
+<script src="kit.js"></script>
+<script src="vendor/qrcode-generator-1.4.4.js"></script>
+<script>
+// アドレスから QR コードをブラウザの中で作る。外のサービスを使わず、アドレスをこの端末の外へ送らない。
+(() => {
+  const { el } = Kit;
+  const main = Kit.page('QRコードで配る');
+  const MARGIN = 4;       // 周りの白い余白（マスの数）。QR コードの決まりで4マス
+  const TARGET = 1000;    // PNG の大きさの目安（ピクセル）
+
+  // 手元のアドレスか。手元のアドレスの QR は、学生の端末では開けない
+  function isLocal(host) {
+    return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]'
+      || /^(127|10)\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+  }
+
+  function read(text) {
+    let u;
+    try { u = new URL(text.trim()); } catch (e) { return { error: 'https:// で始まるアドレスを入れてください。' }; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return { error: 'https:// で始まるアドレスを入れてください。' };
+    if (isLocal(u.hostname)) return { url: u.href, warn: 'これは手元のアドレスです。学生の端末では開けません。公開先のアドレスを入れてください。' };
+    if (u.protocol === 'http:') return { url: u.href, warn: 'http のアドレスです。https で公開すると、ホーム画面に置く仕組みも使えます。' };
+    return { url: u.href };
+  }
+
+  // QR コードを canvas に描く。白い余白を含めて、マスの大きさをそろえる
+  function draw(url) {
+    const q = qrcode(0, 'M');     // 0 は大きさを自動で決める指定。M は誤り訂正の強さ
+    q.addData(url);
+    q.make();
+    const n = q.getModuleCount();
+    const cell = Math.max(2, Math.floor(TARGET / (n + MARGIN * 2)));
+    const canvas = el('canvas', { role: 'img', 'aria-label': `${url} を開くQRコード` });
+    canvas.width = canvas.height = (n + MARGIN * 2) * cell;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      if (q.isDark(r, c)) ctx.fillRect((c + MARGIN) * cell, (r + MARGIN) * cell, cell, cell);
+    }
+    return { canvas, n };
+  }
+
+  const input = el('input', { class: 'k-input', id: 'qr-url', type: 'url', inputmode: 'url', autocomplete: 'off', spellcheck: 'false' });
+  const msg = el('p', { class: 'q-msg', role: 'status' });
+  const box = el('div', { class: 'q-box' });
+  const urlLine = el('p', { class: 'q-url' });
+  const sizeLine = el('p', { class: 'q-size' });
+  const bigBtn = el('button', { class: 'k-btn primary', type: 'button', text: '大きく出す', onclick: showBig });
+  const pngBtn = el('button', { class: 'k-btn', type: 'button', text: 'PNGで保存', onclick: savePng });
+  let current = null;
+
+  function update() {
+    const r = read(input.value);
+    current = null;
+    box.replaceChildren();
+    urlLine.textContent = sizeLine.textContent = '';
+    msg.className = `q-msg${r.error ? ' error' : r.warn ? ' warn' : ''}`;
+    msg.textContent = r.error || r.warn || '';
+    if (!r.error) {
+      try {
+        const { canvas, n } = draw(r.url);
+        current = { canvas, url: r.url, n };
+        box.append(canvas);
+        urlLine.textContent = r.url;
+        sizeLine.textContent = `${n}×${n}マス。アドレスが長いほど、マスは細かくなります。`;
+      } catch (e) {
+        msg.className = 'q-msg error';
+        msg.textContent = 'アドレスが長すぎて、QRコードにできません。短いアドレスにしてください。';
+      }
+    }
+    bigBtn.disabled = pngBtn.disabled = !current;
+  }
+
+  function showBig() {
+    if (!current) return;
+    const big = draw(current.url).canvas;
+    const close = el('button', { class: 'k-btn', type: 'button', text: 'もとにもどす', onclick: () => layer.remove() });
+    const layer = el('div', { class: 'q-big' }, [big, el('p', { text: current.url }), close]);
+    document.body.append(layer);
+    close.focus();
+  }
+
+  function savePng() {
+    if (!current) return;
+    const a = el('a', { href: current.canvas.toDataURL('image/png'), download: 'qr.png' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+
+  main.append(
+    el('p', { class: 'k-lead', text: '先生が使う画面です。公開先のアドレスを入れると、QRコードができます。' }),
+    el('label', { class: 'q-label', for: 'qr-url', text: '配るアドレス' }),
+    input, msg, box, urlLine, sizeLine,
+    el('div', { class: 'k-row' }, [bigBtn, pngBtn]),
+    el('p', { class: 'k-note', text: 'この画面は、入れたアドレスをこの端末の外へ送りません。QRコードはブラウザの中で作っています。' }),
+    el('p', { class: 'k-note', text: '部品：qrcode-generator 1.4.4（MIT ライセンス、Copyright (c) 2009 Kazuhiko Arase）。「QRコード」は株式会社デンソーウェーブの登録商標です。' }),
+  );
+  input.addEventListener('input', update);
+  // 公開先で開けば、そのアドレスが最初から入る
+  input.value = new URL('./', location.href).href;
+  update();
+})();
+</script>
+</body>
+</html>

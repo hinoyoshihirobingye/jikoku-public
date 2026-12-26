@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>カード</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<script src="kit.js"></script>
+<script>
+(async () => {
+  const { el, lz } = Kit;
+  const data = await Kit.load();
+  const main = Kit.page('カード');
+  const ROUND = 10;   // 1回に見る枚数
+
+  // まだ覚えていないカードを先に出す
+  const known = new Set((Kit.readAll().card || {}).known || []);
+  const fresh = Kit.shuffle(data.times.filter(t => !known.has(t.id)));
+  const rest = Kit.shuffle(data.times.filter(t => known.has(t.id)));
+  const cards = [...fresh, ...rest].slice(0, ROUND);
+  const s = Kit.session(cards.length);
+
+  function show(i) {
+    const item = cards[i];
+    let flipped = false;
+    const face = el('button', { class: 'k-card', type: 'button', 'aria-live': 'polite', onclick: () => flip() });
+    const row = el('div', { class: 'k-row' });
+
+    function front() {
+      flipped = false;
+      face.replaceChildren(
+        el('span', { class: 'time', text: item.time }),
+        el('span', { class: 'hint', text: '声に出して言ってから、押してめくる' }),
+      );
+      row.replaceChildren();
+    }
+    function back() {
+      flipped = true;
+      const alts = (item.alts || []).map(a => a.zh).join('、');
+      face.replaceChildren(...[
+        lz(item.zh), el('span', { class: 'py', text: item.py }), el('span', { class: 'ja', text: item.ja }),
+        alts ? el('span', { class: 'alt-line' }, ['ほかの言い方：', lz(alts, 'alt')]) : null,
+      ].filter(Boolean));
+      row.replaceChildren(
+        el('button', { class: 'k-btn', type: 'button', text: 'もう一度', onclick: () => answer(false) }),
+        el('button', { class: 'k-btn primary', type: 'button', text: '覚えた', onclick: () => answer(true) }),
+      );
+    }
+    const flip = () => (flipped ? front() : back());
+
+    function answer(ok) {
+      if (ok) known.add(item.id); else known.delete(item.id);
+      s.answer(ok);
+      if (s.done) end(); else show(i + 1);
+    }
+    front();
+    main.replaceChildren(face, row);
+  }
+
+  function end() {
+    // 覚えたカードの一覧は、次の回に使うので一緒に残す
+    const all = Kit.readAll();
+    all.card = { ...(all.card || {}), known: [...known] };
+    Kit.writeAll(all);
+    Kit.finish({ key: 'card', correct: s.correct, total: s.total, note: `全部で ${data.times.length}枚のうち ${known.size}枚を覚えました。` });
+  }
+
+  show(0);
+})();
+</script>
+</body>
+</html>

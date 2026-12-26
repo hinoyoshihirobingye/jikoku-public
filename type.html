@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打つ</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<script src="kit.js"></script>
+<script>
+(async () => {
+  const { el, lz } = Kit;
+  const data = await Kit.load();
+  const main = Kit.page('打つ');
+  const ROUND = 6;
+
+  // ---------- 入力をそろえる ----------
+  // 全角と半角、大文字と小文字、空白、アポストロフィの違いは誤りにしない
+  const TONES = { a: 'āáǎà', e: 'ēéěè', i: 'īíǐì', o: 'ōóǒò', u: 'ūúǔù', 'ü': 'ǖǘǚǜ' };
+  // 「ba1」を「bā」に直す。声調の印は a、e を優先し、ou は o に、それ以外は最後の母音に付ける
+  function markSyllable(syllable, tone) {
+    const s = syllable.replace(/v/g, 'ü');
+    if (tone === 5 || tone === 0) return s;
+    const at = /[ae]/.test(s) ? s.search(/[ae]/) : s.includes('ou') ? s.indexOf('o') : Math.max(...[...'iouü'].map(c => s.lastIndexOf(c)));
+    return at < 0 ? s : s.slice(0, at) + TONES[s[at]][tone - 1] + s.slice(at + 1);
+  }
+  const plainPy = text => text.normalize('NFKC').toLowerCase().replace(/['’\s.,?!。，？！]/g, '');
+  const toMarks = text => plainPy(text).replace(/([a-züv]+)([0-5])/g, (m, syl, n) => markSyllable(syl, +n));
+  const noTone = text => toMarks(text).normalize('NFD').replace(/\p{M}/gu, '').replace(/\d/g, '');
+  const plainZh = text => text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu, '');
+
+  // ---------- 2つの練習 ----------
+  const MODES = {
+    typePy: {
+      name: 'ピンインを打つ',
+      lead: '声調は数字で打てます（bā は ba1）。声調記号のまま打ってもかまいません。',
+      items: () => Kit.pick(data.times, ROUND),
+      placeholder: '例：ba1 dian3 ban4',
+      prompt: item => [el('span', { class: 'time', text: item.time }), lz(item.zh, 'zh big')],
+      judge(item, input) {
+        if (toMarks(input) === plainPy(item.py)) return { ok: true };
+        const toneOnly = noTone(input) === noTone(item.py);
+        return { ok: false, note: toneOnly ? '音は合っています。声調を見直してください。' : item.note };
+      },
+    },
+    typeZh: {
+      name: `${data.langName}で書く`,
+      lead: `日本語に合う文を${data.langName}で打ってください。文末の句読点はなくてもかまいません。`,
+      items: () => Kit.pick(data.sentences, ROUND),
+      placeholder: '',
+      prompt: item => [el('span', { class: 'ask', text: item.ja })],
+      judge(item, input) {
+        const made = plainZh(input);
+        if ([item.zh, ...(item.alts || [])].map(plainZh).includes(made)) return { ok: true };
+        const digit = /[0-9]/.test(made);
+        return { ok: false, note: digit ? '数字ではなく漢字で打ってください。' : '' };
+      },
+    },
+  };
+
+  if (!data.times.some(item => item.py)) delete MODES.typePy;   // 発音の表記がない言語では出さない
+
+  // ---------- 画面 ----------
+  function menu() {
+    main.replaceChildren(
+      el('p', { class: 'k-lead', text: '練習を選んでください。入力した文字は、この端末の外へ送りません。' }),
+      el('div', { class: 'k-choices' }, Object.entries(MODES).map(([key, m]) => el('button', {
+        class: 'k-btn', type: 'button', text: m.name, onclick: () => start(key),
+      }))),
+      el('p', { class: 'k-note', text: `${data.langName}のキーボードが入っていない端末では、設定から足すと打てます。` }),
+    );
+  }
+
+  function start(key) {
+    const mode = MODES[key];
+    const items = mode.items();
+    const s = Kit.session(items.length);
+
+    function show(i) {
+      const item = items[i];
+      const input = el('input', {
+        class: 'k-input', type: 'text', lang: data.lang, placeholder: mode.placeholder, enterkeyhint: 'done',
+        autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': '答え',
+      });
+      const send = el('button', { class: 'k-btn primary', type: 'submit', text: '答える' });
+      const pass = el('button', { class: 'k-btn', type: 'button', text: '分からない', onclick: () => answer('') });
+      let locked = false;
+
+      function answer(text) {
+        if (locked) return;
+        locked = true;
+        input.blur();   // スマートフォンのキーボードを閉じて、下の表示を見えるようにする
+        const result = text ? mode.judge(item, text) : { ok: false, note: item.note };
+        s.answer(result.ok);
+        Kit.feedback(result.ok, {
+          item: { ...item, alts: (item.alts || []).map(a => (typeof a === 'string' ? { zh: a } : a)) },
+          note: result.note || (result.ok ? item.note : ''),
+          yours: result.ok ? null : text || null,
+          next: () => (s.done ? Kit.finish({ key, correct: s.correct, total: s.total }) : show(i + 1)),
+          nextLabel: s.done ? '結果を見る' : '次へ',
+        });
+        document.querySelector('.k-sheet button').focus({ preventScroll: true });   // Enter キーで次へ進めるように
+      }
+
+      const form = el('form', { onsubmit(ev) {
+        ev.preventDefault();
+        if (input.value.trim()) answer(input.value);
+        else input.focus();
+      } }, [input, el('div', { class: 'k-row' }, [pass, send])]);
+
+      main.replaceChildren(
+        el('p', { class: 'k-lead', text: mode.lead }),
+        el('div', { class: 'k-prompt' }, mode.prompt(item)),
+        form,
+      );
+      window.scrollTo(0, 0);
+      input.focus({ preventScroll: true });
+    }
+    show(0);
+  }
+  menu();
+})();
+</script>
+</body>
+</html>

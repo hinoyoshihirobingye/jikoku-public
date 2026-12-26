@@ -1,0 +1,272 @@
+{
+ "t06": {
+  "text": "八点半",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t06.wav",
+  "bytes": 98276,
+  "seconds": 1.9,
+  "made": "2026-10-31"
+ },
+ "t01": {
+  "text": "两点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t01.wav",
+  "bytes": 84836,
+  "seconds": 1.6,
+  "made": "2026-10-31"
+ },
+ "t02": {
+  "text": "八点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t02.wav",
+  "bytes": 75236,
+  "seconds": 1.4,
+  "made": "2026-10-31"
+ },
+ "t03": {
+  "text": "九点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t03.wav",
+  "bytes": 88676,
+  "seconds": 1.7,
+  "made": "2026-10-31"
+ },
+ "t04": {
+  "text": "十点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t04.wav",
+  "bytes": 80996,
+  "seconds": 1.6,
+  "made": "2026-10-31"
+ },
+ "t05": {
+  "text": "十二点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t05.wav",
+  "bytes": 100196,
+  "seconds": 2,
+  "made": "2026-10-31"
+ },
+ "t07": {
+  "text": "两点半",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t07.wav",
+  "bytes": 92516,
+  "seconds": 1.8,
+  "made": "2026-10-31"
+ },
+ "t08": {
+  "text": "十一点半",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t08.wav",
+  "bytes": 115556,
+  "seconds": 2.3,
+  "made": "2026-10-31"
+ },
+ "t09": {
+  "text": "七点一刻",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t09.wav",
+  "bytes": 113636,
+  "seconds": 2.2,
+  "made": "2026-10-31"
+ },
+ "t10": {
+  "text": "九点三刻",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t10.wav",
+  "bytes": 134756,
+  "seconds": 2.7,
+  "made": "2026-10-31"
+ },
+ "t11": {
+  "text": "六点十分",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t11.wav",
+  "bytes": 127076,
+  "seconds": 2.5,
+  "made": "2026-10-31"
+ },
+ "t12": {
+  "text": "三点二十五分",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t12.wav",
+  "bytes": 157796,
+  "seconds": 3.2,
+  "made": "2026-10-31"
+ },
+ "t13": {
+  "text": "四点二十分",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t13.wav",
+  "bytes": 127076,
+  "seconds": 2.5,
+  "made": "2026-10-31"
+ },
+ "t14": {
+  "text": "五点四十分",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t14.wav",
+  "bytes": 146276,
+  "seconds": 2.9,
+  "made": "2026-10-31"
+ },
+ "t15": {
+  "text": "十点零五分",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t15.wav",
+  "bytes": 134756,
+  "seconds": 2.7,
+  "made": "2026-10-31"
+ },
+ "t16": {
+  "text": "两点零二分",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t16.wav",
+  "bytes": 152036,
+  "seconds": 3,
+  "made": "2026-10-31"
+ },
+ "t17": {
+  "text": "差五分九点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t17.wav",
+  "bytes": 130916,
+  "seconds": 2.6,
+  "made": "2026-10-31"
+ },
+ "t18": {
+  "text": "差一刻八点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t18.wav",
+  "bytes": 150116,
+  "seconds": 3,
+  "made": "2026-10-31"
+ },
+ "t19": {
+  "text": "差十分十二点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t19.wav",
+  "bytes": 148196,
+  "seconds": 3,
+  "made": "2026-10-31"
+ },
+ "t20": {
+  "text": "差两分三点",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "t20.wav",
+  "bytes": 138596,
+  "seconds": 2.8,
+  "made": "2026-10-31"
+ },
+ "s01": {
+  "text": "我每天七点半起床。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s01.wav",
+  "bytes": 244196,
+  "seconds": 5,
+  "made": "2026-10-31"
+ },
+ "s02": {
+  "text": "我们两点上课。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s02.wav",
+  "bytes": 138596,
+  "seconds": 2.8,
+  "made": "2026-10-31"
+ },
+ "s03": {
+  "text": "他十二点吃午饭。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s03.wav",
+  "bytes": 184676,
+  "seconds": 3.7,
+  "made": "2026-10-31"
+ },
+ "s04": {
+  "text": "电影差五分九点开始。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s04.wav",
+  "bytes": 228836,
+  "seconds": 4.6,
+  "made": "2026-10-31"
+ },
+ "s05": {
+  "text": "我晚上十点半回家。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s05.wav",
+  "bytes": 224996,
+  "seconds": 4.6,
+  "made": "2026-10-31"
+ },
+ "s06": {
+  "text": "明天两点半见。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s06.wav",
+  "bytes": 140516,
+  "seconds": 2.8,
+  "made": "2026-10-31"
+ },
+ "s07": {
+  "text": "你几点下课？",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s07.wav",
+  "bytes": 123236,
+  "seconds": 2.4,
+  "made": "2026-10-31"
+ },
+ "s08": {
+  "text": "现在三点二十五分。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s08.wav",
+  "bytes": 196196,
+  "seconds": 4,
+  "made": "2026-10-31"
+ },
+ "s09": {
+  "text": "我七点一刻吃早饭。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s09.wav",
+  "bytes": 226916,
+  "seconds": 4.6,
+  "made": "2026-10-31"
+ },
+ "s10": {
+  "text": "现在差一刻八点。",
+  "voice": "Kore",
+  "style": "Spoken in standard Mandarin Chinese (Putonghua), clearly, at a natural pace for beginners",
+  "file": "s10.wav",
+  "bytes": 186596,
+  "seconds": 3.8,
+  "made": "2026-10-31"
+ }
+}
